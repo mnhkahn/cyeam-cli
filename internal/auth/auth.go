@@ -14,9 +14,10 @@ import (
 )
 
 const (
-	clientID  = "e1f582c1-1568-4347-8c5b-1906164e637f"
-	authority = "https://login.microsoftonline.com/consumers"
-	scopes    = "Files.ReadWrite User.Read offline_access openid profile"
+	clientID     = "e1f582c1-1568-4347-8c5b-1906164e637f"
+	authority    = "https://login.microsoftonline.com/consumers"
+	scopes       = "Files.ReadWrite Tasks.ReadWrite User.Read offline_access openid profile"
+	legacyScopes = "Files.ReadWrite User.Read offline_access openid profile"
 )
 
 // OpenBrowser opens a URL using the platform's default browser.
@@ -225,7 +226,15 @@ func pollForToken(ctx context.Context, deviceCode string, interval int) (tokenRe
 }
 
 func refreshToken(ctx context.Context, refreshToken string) (tokenResponse, error) {
-	return refreshTokenWithScope(ctx, refreshToken, scopes)
+	t, err := refreshTokenWithScope(ctx, refreshToken, scopes)
+	if err == nil {
+		return t, nil
+	}
+	// Preserve existing OneDrive sessions that haven't consented to Tasks.ReadWrite yet.
+	if fallback, fbErr := refreshTokenWithScope(ctx, refreshToken, legacyScopes); fbErr == nil {
+		return fallback, nil
+	}
+	return tokenResponse{}, err
 }
 func refreshTokenWithScope(ctx context.Context, refreshToken, requestedScope string) (tokenResponse, error) {
 	data := url.Values{}

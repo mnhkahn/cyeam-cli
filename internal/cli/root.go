@@ -61,6 +61,7 @@ type Dependencies struct {
 	Updater        Updater
 	SyncSkills     func(context.Context, io.Writer)
 	OneDrive       func() OneDriveClient
+	Todo           func() TodoClient
 	Phonetic       phonetic.Fetcher
 	ASR            asr.Transcriber
 	CommandStarted func(string, version.Info)
@@ -253,7 +254,7 @@ func NewRootCommand(deps Dependencies) *cobra.Command {
 			notice := consumeNotice()
 			// `update` and `login` stream directly to stdout/stderr and must not
 			// be wrapped in (or trailed by) the JSON envelope.
-			if pretty || cmd.Name() == "update" || cmd.Name() == "login" {
+			if pretty || cmd.CommandPath() == "cyeam update" || cmd.CommandPath() == "cyeam login" {
 				_, err := originalStdout.Write(buf.Bytes())
 				return err
 			}
@@ -292,6 +293,7 @@ func NewRootCommand(deps Dependencies) *cobra.Command {
 	root.AddCommand(newLogoutCommand(deps))
 	root.AddCommand(newWhoamiCommand(deps))
 	root.AddCommand(newCnoteCommand(deps))
+	root.AddCommand(newTodoCommand(deps))
 	root.AddCommand(newTVCommand(deps))
 	root.AddCommand(newNewsCommand(deps))
 	root.AddCommand(newSkillsCommand(deps))
