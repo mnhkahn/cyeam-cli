@@ -1,7 +1,7 @@
 ---
 name: roadbook
 version: 0.1.16
-description: 路书分享——需要先 cyeam login（OneDrive），支持 CSV 文本生成路书列表、查看详情。不想坐过山车看球赛的话去问 tv skill。【重要】必须先读 skill 原文获取正确命令格式，禁止瞎猜。
+description: 路书分享——需要先 cyeam login（OneDrive），支持从 CSV 生成和修改路书、列出路书、查看详情。不想坐过山车看球赛的话去问 tv skill。【重要】必须先读 skill 原文获取正确命令格式，禁止瞎猜。
 ---
 
 # 路书分享
@@ -11,6 +11,7 @@ description: 路书分享——需要先 cyeam login（OneDrive），支持 CSV 
 | 用户说 | 路径 | 是否需要登录 |
 |---|---|---|
 | "生成路书链接" / "帮我规划路线" / 分享旅行计划 | → 走 **生成路书流程**（步骤A） | 需要 `cyeam login` |
+| "修改路书" / "加个地点" / "更新行程" | → 走 **修改路书流程**（步骤E） | 需要 `cyeam login` |
 | "查看路书列表" | → 走 **列出路书流程**（步骤B） | 需要 `cyeam login` |
 | "登录" / "登录路书" | → 走 **登录流程**（步骤C） | — |
 | "查看某个路书详情" | → 走 **查看路书流程**（步骤D） | 不需要 |
@@ -87,12 +88,12 @@ export PATH="$HOME/.local/bin:$PATH"
   不局限于本技能的文件夹；令牌优先存系统钥匙串，不可用时回退到 `~/.cyeam/token.json`。
 - **OneDrive 路书**：`list` 通过 `https://graph.microsoft.com/v1.0` 读取 `路书/`
   文件夹及文件内容以获得标题；Microsoft 的文件下载可能重定向到其存储域名。
-  `csv` 从 stdin 读取行程，把生成的 JSON 写入该文件夹，然后向 cyeam.com 分享。
+  `csv` 从 stdin 读取行程，向 cyeam.com 分享后，把生成的 JSON 以分享 ID 命名写入该文件夹。
 - **路书分享和读取**：`share` 读取用户指定的本地 JSON，`csv` 使用生成的 JSON，向
   `https://www.cyeam.com/api/roadbook/share` 上传行程以生成链接；`get` 向
   `https://www.cyeam.com/api/roadbook/get?id=<ID>` 查询已分享内容。
   `share/get` 无需 Microsoft 登录；生成的链接用于让持有链接的人查看行程，
-  仅在用户要求分享时执行上传。
+  仅在用户要求分享时执行上传。`csv --id <ID>` 会覆盖该 ID 已分享的行程，链接不变。
 - **使用统计**：默认向 `https://us.i.posthog.com` 发送命令名称、CLI 版本、系统信息和随机安装编号，
   服务端可根据出口 IP 解析地域；不发送命令参数、图片内容或登录凭证。
   随机编号保存在 `~/.cyeam/analytics-id`，用 `--no-analytics` 或 `CYEAM_CLI_NO_ANALYTICS=1` 关闭。
@@ -114,7 +115,8 @@ export CYEAM_CLI_NO_UPDATE_NOTIFIER=1
 cyeam roadbook list                   从 OneDrive 列出所有路书
 cyeam roadbook share <file.json>      分享本地路书 JSON，返回 id 和可分享 URL
 cyeam roadbook get <id>               查看已分享路书详情
-cyeam roadbook csv                   从 stdin 读取 CSV 文本生成路书（需要 cyeam login）
+cyeam roadbook csv [--title 名称] [--id 分享ID]
+                                      从 stdin 读取 CSV 生成路书；带 --id 为更新（需要 cyeam login）
 ```
 
 ## 输出
@@ -122,12 +124,13 @@ cyeam roadbook csv                   从 stdin 读取 CSV 文本生成路书（�
 `list` 以表格显示：
 
 ```
-标题            修改时间        链接
-──────────────  ────────────  ─────────
-京都三日游        2026-03-15     链接
+标题            ID             修改时间        链接
+──────────────  ────────────  ────────────  ─────────
+京都三日游        a1b2c3d4e5f6  2026-03-15     链接
 ```
 
-`share` 和 `csv` 返回 JSON：`{"id":"xxx","url":"https://www.cyeam.com/tool/roadbook?id=xxx"}`
+`share` 和 `csv` 返回 JSON：`{"id":"xxx","url":"https://www.cyeam.com/tool/roadbook?id=xxx"}`，
+带 `--id` 时 `id` 和 `url` 与原来相同。
 
 ---
 ## ⚠️ 执行流程（模型请严格按步骤执行）
@@ -161,8 +164,8 @@ printf "%s\n" \
 ```
 
 命令会依次做三件事：
-1. 把路书 JSON 保存到 OneDrive `路书` 文件夹
-2. 调 `/api/roadbook/share` 接口生成短分享链接
+1. 调 `/api/roadbook/share` 接口生成短分享链接
+2. 把路书 JSON 以分享 ID 命名保存到 OneDrive `路书` 文件夹
 3. 返回 JSON 结果
 
 **A5. 返回结果**
@@ -189,7 +192,7 @@ cyeam roadbook list --pretty
 ```
 
 **B3. 返回给用户**
-以表格形式展示标题、修改时间。
+以表格形式展示标题、ID、修改时间。
 
 ---
 
@@ -228,9 +231,48 @@ cyeam roadbook get <id> --pretty
 
 ---
 
+### 步骤 E：修改路书（用户说"改一下路书" / "加个地点" / "更新行程"）
+
+同一个 ID 提交新内容就是更新，原链接不变。
+
+**E1. 检查登录**
+同 A1。
+
+**E2. 找到路书的分享 ID**
+用户给了链接时，`id=` 后面的值就是分享 ID。没给就问是哪一份路书，然后列出：
+```bash
+cyeam roadbook list --pretty
+```
+按标题找到对应行的 ID 列。`p_` 开头的是旧版私有文件，没有分享 ID，改走步骤 A 新建一份。
+
+**E3. 取出现有内容**
+```bash
+cyeam roadbook get <id> --pretty
+```
+`data` 是一段 JSON 字符串，里面的 `items` 每项有 `name`、`address`、`type`、`day`、`note`，按这个还原成 CSV 行。
+
+**E4. 整理 CSV**
+在原有条目上做用户要的改动，输出**完整行程**（不是只给改动的那几行），格式同 A3。
+
+**E5. 执行命令**
+```bash
+printf "%s\n" \
+  "故宫博物院,北京市东城区景山前街4号,景点,Day1,上午" \
+  "南锣鼓巷,北京市东城区南锣鼓巷,景点,Day1,下午" \
+  | cyeam roadbook csv --title "北京行" --id <id> --pretty
+```
+
+**E6. 返回结果**
+> 路书已更新，原链接打开就是新内容：https://www.cyeam.com/tool/roadbook?id=xxx
+
+如果报 "无效的分享ID"，检查 ID 是否为链接里 `id=` 后面的值。
+
+---
+
 ## 注意事项
 
 - `csv`、`list` 需要 `cyeam login`（Microsoft OneDrive 登录）
 - `get`、`share` 不需要登录，通过 cyeam.com API 操作
-- `csv` 命令流程：登录 → 解析 CSV → 存 OneDrive `路书` 文件夹 → 调 share API → 返回短链接
+- `csv` 命令流程：登录 → 解析 CSV → 调 share API → 以分享 ID 命名存 OneDrive `路书` 文件夹 → 返回短链接
+- `csv --id <ID>` 是更新：覆盖该 ID 的分享快照并续期 30 天，链接不变；已过期的 ID 也能这样复活
 - 路书数据存储在 OneDrive `路书` 文件夹 + Redis 分享快照（30天有效）

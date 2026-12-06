@@ -5,10 +5,24 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/mnhkahn/cyeam-cli/internal/client"
 )
+
+func TestRoadbookShareReturnsServerError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"error":"无效的分享ID"}`)
+	}))
+	defer server.Close()
+	svc := NewService(client.New(server.URL, server.Client()), server.URL)
+
+	_, err := svc.RoadbookShare(context.Background(), []byte(`{"id":"p_abc","data":{"items":[]}}`))
+	if err == nil || !strings.Contains(err.Error(), "无效的分享ID") {
+		t.Fatalf("err = %v, want the error returned by the server", err)
+	}
+}
 
 func TestServiceMapsDateAndRoadbook(t *testing.T) {
 	paths := make([]string, 0)

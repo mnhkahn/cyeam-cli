@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -48,6 +49,7 @@ type fakeOneDrive struct {
 	writeFolder  string
 	writeName    string
 	writeContent []byte
+	writeErr     error
 }
 
 func (f *fakeOneDrive) ListFolder(ctx context.Context, folderPath string) ([]onedrive.Item, error) {
@@ -68,7 +70,7 @@ func (f *fakeOneDrive) WriteFile(ctx context.Context, folderPath, filename, cont
 	f.writeFolder = folderPath
 	f.writeName = filename
 	f.writeContent = content
-	return nil
+	return f.writeErr
 }
 
 func (f *fakeOneDrive) CreateShareLink(ctx context.Context, folderPath, filename string) (string, error) {
@@ -446,11 +448,8 @@ func TestRoadbookCSVParsesCSVAndSavesToOneDrive(t *testing.T) {
 	if od.writeFolder != "路书" {
 		t.Fatalf("write folder = %q, want 路书", od.writeFolder)
 	}
-	if od.writeName == "" {
-		t.Fatalf("write filename is empty")
-	}
-	if !strings.HasPrefix(od.writeName, "p_") {
-		t.Fatalf("write filename = %q, want p_ prefix", od.writeName)
+	if od.writeName != "abc123.json" {
+		t.Fatalf("write filename = %q, want it named after the share id", od.writeName)
 	}
 	var written struct {
 		Title string    `json:"title"`
@@ -488,6 +487,68 @@ func TestRoadbookCSVParsesCSVAndSavesToOneDrive(t *testing.T) {
 	resp := envelopeData(t, stdout)
 	if !strings.Contains(resp, "url") {
 		t.Fatalf("stdout = %q, want url field", resp)
+	}
+}
+
+func TestRoadbookCSVWithIDUpdatesExistingShare(t *testing.T) {
+	service := &fakeService{}
+	od := &fakeOneDrive{}
+	stdout := new(bytes.Buffer)
+	stdin := strings.NewReader("故宫博物院,北京市东城区景山前街4号,景点,Day1,上午")
+
+	cmd := NewRootCommand(Dependencies{
+		Service:  service,
+		Stdout:   stdout,
+		OneDrive: func() OneDriveClient { return od },
+	})
+	cmd.SetIn(stdin)
+	cmd.SetArgs([]string{"roadbook", "csv", "--title", "北京行", "--id", "abc123def456"})
+
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("execute roadbook csv --id: %v", err)
+	}
+
+	var sharePayload struct {
+		ID   string `json:"id"`
+		Data struct {
+			Title string    `json:"title"`
+			Items []csvItem `json:"items"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(service.roadbookShareBody), &sharePayload); err != nil {
+		t.Fatalf("unmarshal share body: %v", err)
+	}
+	if sharePayload.ID != "abc123def456" {
+		t.Fatalf("share id = %q, want abc123def456", sharePayload.ID)
+	}
+	if sharePayload.Data.Title != "北京行" || len(sharePayload.Data.Items) != 1 {
+		t.Fatalf("share data = %+v", sharePayload.Data)
+	}
+	if od.writeName != "abc123.json" {
+		t.Fatalf("write filename = %q, want the id returned by the share API", od.writeName)
+	}
+}
+
+func TestRoadbookCSVReportsShareLinkWhenOneDriveSaveFails(t *testing.T) {
+	service := &fakeService{}
+	od := &fakeOneDrive{writeErr: errors.New("quota exceeded")}
+	stdout := new(bytes.Buffer)
+	stdin := strings.NewReader("故宫博物院,北京市东城区景山前街4号,景点,Day1,上午")
+
+	cmd := NewRootCommand(Dependencies{
+		Service:  service,
+		Stdout:   stdout,
+		OneDrive: func() OneDriveClient { return od },
+	})
+	cmd.SetIn(stdin)
+	cmd.SetArgs([]string{"roadbook", "csv"})
+
+	err := cmd.Execute()
+	if err == nil {
+		t.Fatal("expected an error when the OneDrive save fails")
+	}
+	if !strings.Contains(err.Error(), "https://www.cyeam.com/tool/roadbook?id=abc123") || !strings.Contains(err.Error(), "quota exceeded") {
+		t.Fatalf("error should keep the share link and the cause, got %q", err)
 	}
 }
 
@@ -688,7 +749,10 @@ func TestRenderRoadbookListTableUsesHyperlinkLabel(t *testing.T) {
 	if strings.Contains(visible, url) {
 		t.Fatalf("stdout shows raw url outside hyperlink label:\n%s", got)
 	}
-	for _, part := range []string{"┌", "─", "│", "├", "┼", "└", "\033[35m标题\033[0m", "\033[35m修改时间\033[0m", "\033[35m链接\033[0m"} {
+	if !strings.Contains(visible, "p_abc123") {
+		t.Fatalf("stdout does not show the id outside the hyperlink:\n%s", got)
+	}
+	for _, part := range []string{"┌", "─", "│", "├", "┼", "└", "\033[35m标题\033[0m", "\033[35mID\033[0m", "\033[35m修改时间\033[0m", "\033[35m链接\033[0m"} {
 		if !strings.Contains(visible, part) {
 			t.Fatalf("stdout missing table part %q:\n%s", part, got)
 		}

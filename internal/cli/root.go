@@ -3,9 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/csv"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -578,6 +576,7 @@ func renderRoadbookListTable(out io.Writer, rows []roadbookListRow) error {
 	t := cliTable{
 		Headers: []tableCell{
 			{text: "标题", visible: "标题"},
+			{text: "ID", visible: "ID"},
 			{text: "修改时间", visible: "修改时间"},
 			{text: "链接", visible: "链接"},
 		},
@@ -592,6 +591,7 @@ func renderRoadbookListTable(out io.Writer, rows []roadbookListRow) error {
 		link := terminalHyperlink(roadbookURL(row.Name), "链接")
 		t.Rows = append(t.Rows, []tableCell{
 			{text: title, visible: title},
+			{text: row.Name, visible: row.Name},
 			{text: row.Modified, visible: row.Modified},
 			{text: link, visible: "链接"},
 		})
@@ -620,13 +620,15 @@ func newRoadbookGetCommand(deps Dependencies) *cobra.Command {
 }
 
 func newRoadbookCSVCommand(deps Dependencies) *cobra.Command {
-	var title string
+	var title, shareID string
 	cmd := &cobra.Command{
 		Use:   "csv",
 		Short: "Generate a roadbook from CSV text (stdin)",
 		Args:  cobra.NoArgs,
-		Long: `Read CSV from stdin, save to OneDrive, and generate a shareable roadbook link.
+		Long: `Read CSV from stdin, share it, and save a copy to OneDrive.
 Requires login (cyeam login) first.
+
+Use --id to update an existing roadbook; its share link stays the same.
 
 CSV format: 名称,地址,类型,日期,备注
  - 类型: 景点/餐饮/住宿/起点/其他
@@ -650,29 +652,15 @@ Example:
 				return fmt.Errorf("no valid items found in CSV")
 			}
 
-			// Build roadbook payload
 			payload := map[string]interface{}{
 				"title": title,
 				"items": items,
 			}
-			payloadJSON, err := json.Marshal(payload)
-			if err != nil {
-				return err
+			shareRequest := map[string]interface{}{"data": payload}
+			if shareID != "" {
+				shareRequest["id"] = shareID
 			}
-
-			// Generate fileId from sha256 hash (matches web's saveToOneDrive)
-			h := sha256.Sum256(payloadJSON)
-			fileID := "p_" + hex.EncodeToString(h[:])[:14]
-
-			// Save to OneDrive 路书 folder
-			oc := oneDriveClient(deps)
-			filename := fileID + ".json"
-			if err := oc.WriteFile(cmd.Context(), "路书", filename, "application/json", payloadJSON); err != nil {
-				return fmt.Errorf("save to OneDrive: %w", err)
-			}
-
-			// Share via API to get short link
-			sharePayload, err := json.Marshal(map[string]interface{}{"data": payload})
+			sharePayload, err := json.Marshal(shareRequest)
 			if err != nil {
 				return err
 			}
@@ -680,10 +668,29 @@ Example:
 			if err != nil {
 				return err
 			}
+			var shared struct {
+				ID string `json:"id"`
+			}
+			if err := json.Unmarshal(resp, &shared); err != nil {
+				return err
+			}
+
+			payloadJSON, err := json.Marshal(payload)
+			if err != nil {
+				return err
+			}
+
+			// OneDrive 文件以分享 ID 命名，list 才能把文件和链接对上。
+			oc := oneDriveClient(deps)
+			filename := shared.ID + ".json"
+			if err := oc.WriteFile(cmd.Context(), "路书", filename, "application/json", payloadJSON); err != nil {
+				return fmt.Errorf("roadbook %s shared but save to OneDrive failed: %w", roadbookURL(shared.ID), err)
+			}
 			return output.WriteJSON(deps.Stdout, resp)
 		},
 	}
 	cmd.Flags().StringVar(&title, "title", "", "roadbook title")
+	cmd.Flags().StringVar(&shareID, "id", "", "update the roadbook shared under this id")
 	return cmd
 }
 

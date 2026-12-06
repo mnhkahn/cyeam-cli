@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -68,10 +69,14 @@ func (s *Service) RoadbookShare(ctx context.Context, body []byte) ([]byte, error
 		return nil, err
 	}
 	var in struct {
-		ID string `json:"id"`
+		ID    string `json:"id"`
+		Error string `json:"error"`
 	}
 	if err := json.Unmarshal(resp, &in); err != nil {
 		return nil, err
+	}
+	if in.Error != "" {
+		return nil, errors.New(in.Error)
 	}
 	out := struct {
 		ID  string `json:"id"`
