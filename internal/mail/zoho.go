@@ -113,13 +113,16 @@ func fetchZohoPrimaryAccount(ctx context.Context, apiBase, accessToken string) (
 		return "", "", err
 	}
 	req.Header.Set("Authorization", "Zoho-oauthtoken "+accessToken)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
 	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
 	if err != nil {
 		return "", "", err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", "", fmt.Errorf("zoho accounts HTTP %d", resp.StatusCode)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return "", "", fmt.Errorf("zoho accounts HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	var res struct {
 		Data []struct {
@@ -202,6 +205,7 @@ func (p *ZohoProvider) doJSON(ctx context.Context, method, path string, body any
 		return err
 	}
 	req.Header.Set("Authorization", "Zoho-oauthtoken "+tok.AccessToken)
+	req.Header.Set("Accept", "application/json")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

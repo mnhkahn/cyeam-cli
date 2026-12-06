@@ -397,7 +397,7 @@ func runBrowserOAuth(ctx context.Context, cfg browserOAuthConfig, stdout, stderr
 		_ = srv.Shutdown(shutCtx)
 	}()
 
-	fmt.Fprintf(stdout, "Open this URL to authorize %s:\n%s\n", cfg.Provider, authorizeURL)
+	fmt.Fprintf(stderr, "Open this URL to authorize %s:\n%s\n", cfg.Provider, authorizeURL)
 	_ = auth.OpenBrowser(authorizeURL)
 	fmt.Fprintf(stderr, "Waiting for %s OAuth callback on %s ...\n", cfg.Provider, redirectURI)
 
