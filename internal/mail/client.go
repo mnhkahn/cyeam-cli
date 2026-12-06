@@ -14,7 +14,8 @@ import (
 
 // Summary is one row in a mailbox listing.
 type Summary struct {
-	UID     uint32    `json:"uid"`
+	ID      string    `json:"id,omitempty"`
+	UID     uint32    `json:"uid,omitempty"`
 	From    string    `json:"from"`
 	Subject string    `json:"subject"`
 	Date    time.Time `json:"date"`

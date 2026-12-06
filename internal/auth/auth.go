@@ -16,7 +16,8 @@ import (
 const (
 	clientID     = "e1f582c1-1568-4347-8c5b-1906164e637f"
 	authority    = "https://login.microsoftonline.com/consumers"
-	scopes       = "Files.ReadWrite Tasks.ReadWrite User.Read offline_access openid profile"
+	scopes       = "Files.ReadWrite Tasks.ReadWrite Mail.ReadWrite Mail.Send User.Read offline_access openid profile"
+	todoScopes   = "Files.ReadWrite Tasks.ReadWrite User.Read offline_access openid profile"
 	legacyScopes = "Files.ReadWrite User.Read offline_access openid profile"
 )
 
@@ -230,9 +231,11 @@ func refreshToken(ctx context.Context, refreshToken string) (tokenResponse, erro
 	if err == nil {
 		return t, nil
 	}
-	// Preserve existing OneDrive sessions that haven't consented to Tasks.ReadWrite yet.
-	if fallback, fbErr := refreshTokenWithScope(ctx, refreshToken, legacyScopes); fbErr == nil {
-		return fallback, nil
+	// Preserve existing sessions that haven't consented to Mail or Tasks scopes yet.
+	for _, fallbackScope := range []string{todoScopes, legacyScopes} {
+		if fallback, fbErr := refreshTokenWithScope(ctx, refreshToken, fallbackScope); fbErr == nil {
+			return fallback, nil
+		}
 	}
 	return tokenResponse{}, err
 }
