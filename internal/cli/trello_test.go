@@ -145,10 +145,65 @@ func TestHomeworkCardDescription(t *testing.T) {
 		want         string
 	}{
 		{
-			name:     "normal preserves description",
+			name:     "empty type without task defaults to normal homework",
+			taskType: "",
+			want:     "类型: 普通作业",
+		},
+		{
+			name:     "empty type with desc defaults to normal homework",
+			taskType: "",
+			desc:     "口算 100 题",
+			want:     "口算 100 题\n\n类型: 普通作业",
+		},
+		{
+			name:     "empty type with task defaults to normal homework",
+			taskType: "",
+			task:     "完成第一课练习",
+			want:     "类型: 普通作业\n作业内容: 完成第一课练习",
+		},
+		{
+			name:     "normal without task writes default type",
 			taskType: "normal",
 			desc:     "口算 100 题",
-			want:     "口算 100 题",
+			want:     "口算 100 题\n\n类型: 普通作业",
+		},
+		{
+			name:     "school without task writes type",
+			taskType: "school",
+			desc:     "预计用时：10",
+			want:     "预计用时：10\n\n类型: 学校作业",
+		},
+		{
+			name:     "school homework supports content and link",
+			taskType: "school",
+			task:     "完成学校练习册",
+			link:     "https://example.com/school",
+			want:     "类型: 学校作业\n作业内容: 完成学校练习册\n作业链接: [https://example.com/school](https://example.com/school)",
+		},
+		{
+			name:     "school Chinese alias appends description",
+			taskType: " 学校作业 ",
+			task:     "订正试卷",
+			desc:     "预计用时：10",
+			want:     "预计用时：10\n\n类型: 学校作业\n作业内容: 订正试卷",
+		},
+		{
+			name:     "course without task writes type",
+			taskType: "course",
+			want:     "类型: 课程",
+		},
+		{
+			name:     "course homework supports content",
+			taskType: "course",
+			task:     "完成英语补习班练习",
+			want:     "类型: 课程\n作业内容: 完成英语补习班练习",
+		},
+		{
+			name:     "course Chinese alias supports content and link",
+			taskType: "课程",
+			task:     "完成语文课程练习",
+			link:     "https://example.com/course",
+			want:     "类型: 课程\n作业内容: 完成语文课程练习\n作业链接: [https://example.com/course](https://example.com/course)",
 		},
 		{
 			name:         "ordinary homework instructions use their own field",
@@ -274,9 +329,12 @@ func TestHomeworkCardDescriptionRejectsInvalidLinks(t *testing.T) {
 		task     string
 		link     string
 	}{
+		{taskType: "", link: "https://example.com"},
 		{taskType: "normal", link: "https://example.com"},
 		{taskType: "normal", task: " ", link: "https://example.com"},
 		{taskType: "normal", task: "练习", link: "https://example.com\n类型: 口算"},
+		{taskType: "school", link: "https://example.com"},
+		{taskType: "course", link: "https://example.com"},
 		{taskType: "english_reading", task: "/reading", link: "https://example.com"},
 		{taskType: "word_memorization", task: "bedroom", link: "https://example.com"},
 		{taskType: "arithmetic", task: "1+1=", link: "https://example.com"},
@@ -291,6 +349,8 @@ func TestHomeworkCardDescriptionRejectsInvalidLinks(t *testing.T) {
 func TestHomeworkCardDescriptionRejectsInvalidWordEntries(t *testing.T) {
 	for _, tt := range []struct{ taskType, task, word string }{
 		{taskType: "normal", word: "class"},
+		{taskType: "school", word: "class"},
+		{taskType: "course", word: "class"},
 		{taskType: "word_memorization", task: "class", word: "classroom"},
 		{taskType: "word_memorization", word: " "},
 		{taskType: "word_memorization", word: "class,classroom"},

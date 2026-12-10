@@ -36,7 +36,7 @@ cyeam trello homework [--board <board-id>]
 cyeam trello card create --list <list-id> --name <title>
     [--desc <text>] [--due <RFC3339>] [--labels <label-id,...>]
     [--requirements <text>]
-    [--type normal|word_memorization|english_reading|arithmetic|preview] [--task <text>]
+    [--type normal|school|course|word_memorization|english_reading|arithmetic|preview] [--task <text>]
     [--link <url>] [--word <word-or-phrase> ...]
 cyeam trello card update <card-id>
     [--name <title>] [--desc <text>] [--due <RFC3339>] [--complete=true|false]
@@ -54,7 +54,7 @@ cyeam trello webhook delete <webhook-id>
 
 `card update --due ""` 清除截止时间；未传 `--complete` 时不改变任务完成标记。默认输出是 JSON 信封，`--pretty` 输出响应 JSON。
 
-创建家庭作业卡片时，`--type` 默认 `normal`，与原先直接传 `--desc` 的行为一致。`--type word_memorization --task "bedroom, armchair"` 只将作业类型和词表写入描述；`--type english_reading --task "/ai/translate?textbook=0&article=4"` 会将用户提供的链接原样写入描述。每个任务只创建一张卡片。
+创建家庭作业卡片时，`--type` 默认 `normal`（未填时默认普通作业），CLI 始终在卡片描述中写入类型（默认 `类型: 普通作业`）。`--type word_memorization --task "bedroom, armchair"` 只将作业类型和词表写入描述；`--type english_reading --task "/ai/translate?textbook=0&article=4"` 会将用户提供的链接原样写入描述。每个任务只创建一张卡片。
 
 给背单词作业传入已排好的词序时，每项重复一个 `--word`，例如 `--type word_memorization --word "bus stop" --word "train station" --word "airport"`。词表保留这个顺序，每个词组作为一项。`--word` 与 `--task` 二选一。由 homework 流程在创建作业前按词义、主题和拼写整理词表。
 
@@ -72,7 +72,7 @@ cyeam trello webhook delete <webhook-id>
 作业链接: [https://实际的作业网址](https://实际的作业网址)
 ```
 
-没有链接时省略 `--link`，描述中也省略“作业链接”一行。`--link` 仅用于普通作业，必须同时提供非空 `--task`，链接不允许包含换行。不传 `--task`、`--link` 的普通作业仍原样使用 `--desc`。更新已有普通作业时，使用 `card update --desc` 提交完整描述；更新命令没有 `--type`、`--task` 或 `--link` 参数。
+没有链接时省略 `--link`，描述中也省略“作业链接”一行。`--link` 仅用于普通作业、学校作业和课程，必须同时提供非空 `--task`，链接不允许包含换行。不传 `--task`、`--link` 时，CLI 保留 `--desc` 并在末尾写入对应类型（`类型: 普通作业`、`类型: 学校作业` 或 `类型: 课程`），未传 `--type` 时默认写入 `类型: 普通作业`。学校作业使用 `--type school`（也接受 `学校作业`），课程使用 `--type course`（也接受 `课程`），其余规则与普通作业相同。更新已有作业时，使用 `card update --desc` 提交完整描述；更新命令没有 `--type`、`--task` 或 `--link` 参数。
 
 口算使用 `--type arithmetic --task <多行题目>`（类型也接受 `口算`）。`--task` 每行一道题，使用真实换行；不放题单标题、姓名栏、答案、Markdown 表格或多栏排版。预计用时等说明放在 `--desc`，例如 `预计用时: 5`。CLI 保留说明并追加 `作业类型：口算`、`作业内容：` 和完整题目；平板读取题目并自动排版。
 

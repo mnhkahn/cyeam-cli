@@ -871,18 +871,18 @@ func newTrelloCreateCardCommand() *cobra.Command {
 	cmd.Flags().StringVar(&requirements, "requirements", "", "homework instructions shown and read aloud by the tablet")
 	cmd.Flags().StringVar(&due, "due", "", "RFC3339 deadline")
 	cmd.Flags().StringVar(&labels, "labels", "", "comma-separated label IDs")
-	cmd.Flags().StringVar(&taskType, "type", "normal", "homework type: normal, word_memorization, english_reading, arithmetic, or preview")
+	cmd.Flags().StringVar(&taskType, "type", "normal", "homework type: normal, school, course, word_memorization, english_reading, arithmetic, or preview")
 	cmd.Flags().StringVar(&readingText, "reading-text", "", "English original text for local sentence reading")
 	cmd.Flags().StringVar(&readingFile, "reading-file", "", "UTF-8 file containing the English original text")
 	cmd.Flags().StringVar(&task, "task", "", "type-specific content, such as words, an English-reading link, arithmetic questions, or optional preview requirements")
 	cmd.Flags().StringArrayVar(&words, "word", nil, "one word or phrase; repeat for word memorization or before an English reading assignment")
-	cmd.Flags().StringVar(&link, "link", "", "optional homework link for --type normal (requires --task)")
+	cmd.Flags().StringVar(&link, "link", "", "optional homework link for normal, school, or course (requires --task)")
 	return cmd
 }
 
 // homeworkCardDescription translates structured homework types into
-// plain Trello card text. Normal cards without structured fields preserve the
-// historical --desc behavior unchanged.
+// plain Trello card text. Every card always gets a type line, defaulting to
+// 普通作业 when --type is omitted or empty.
 func homeworkCardDescription(taskType, task, desc, link, requirements string, orderedWords []string, readingTexts ...string) (string, error) {
 	readingText := ""
 	if len(readingTexts) > 0 {
@@ -925,24 +925,31 @@ func homeworkCardDescription(taskType, task, desc, link, requirements string, or
 		}
 	}
 	link = strings.TrimSpace(link)
+	isGeneralTask := taskType == "" || taskType == "normal" || taskType == "普通作业" || taskType == "school" || taskType == "学校作业" || taskType == "course" || taskType == "课程"
 	if link != "" {
-		if taskType != "" && taskType != "normal" && taskType != "普通作业" {
-			return "", fmt.Errorf("--link is only supported when --type is normal")
+		if !isGeneralTask {
+			return "", fmt.Errorf("--link is only supported for normal, school, and course homework")
 		}
 		if strings.ContainsAny(link, "\r\n") {
 			return "", fmt.Errorf("--link must be a single link without line breaks")
 		}
 	}
 	switch taskType {
-	case "", "normal", "普通作业":
+	case "", "normal", "普通作业", "school", "学校作业", "course", "课程":
 		content := strings.TrimSpace(task)
-		if content == "" {
-			if link != "" {
-				return "", fmt.Errorf("--task must contain homework content when --link is provided")
-			}
-			return desc, nil
+		if content == "" && link != "" {
+			return "", fmt.Errorf("--task must contain homework content when --link is provided")
 		}
-		generated := "类型: 普通作业\n作业内容: " + content
+		typeName := "普通作业"
+		if taskType == "school" || taskType == "学校作业" {
+			typeName = "学校作业"
+		} else if taskType == "course" || taskType == "课程" {
+			typeName = "课程"
+		}
+		generated := "类型: " + typeName
+		if content != "" {
+			generated += "\n作业内容: " + content
+		}
 		if link != "" {
 			generated += fmt.Sprintf("\n作业链接: [%s](%s)", link, link)
 		}
@@ -994,7 +1001,7 @@ func homeworkCardDescription(taskType, task, desc, link, requirements string, or
 		}
 		return result, nil
 	default:
-		return "", fmt.Errorf("unsupported homework type %q; use normal, word_memorization, english_reading, arithmetic, or preview", taskType)
+		return "", fmt.Errorf("unsupported homework type %q; use normal, school, course, word_memorization, english_reading, arithmetic, or preview", taskType)
 	}
 }
 
