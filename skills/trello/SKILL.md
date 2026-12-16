@@ -30,11 +30,13 @@ cyeam trello status-changes --board <board-id>
     [--date <YYYY-MM-DD>] [--to-list <list-id>] [--limit 1000]
 cyeam trello homework [--board <board-id>]
     [--date <YYYY-MM-DD> | --from <YYYY-MM-DD> --to <YYYY-MM-DD>]
+    [--subject <subject>]
     [--include-actions] [--audio-only] [--asr] [--dir <目录>]
     [--max-width 1200] [--max-bytes <bytes>]
 
 cyeam trello card create --list <list-id> --name <title>
     [--desc <text>] [--due <RFC3339>] [--labels <label-id,...>]
+    [--subject chinese|math|english|physics|chemistry|biology|history|geography|politics|science|pe|music|art|it|general_tech|summary|other]
     [--requirements <text>]
     [--type normal|school|course|word_memorization|english_reading|arithmetic|preview] [--task <text>]
     [--link <url>] [--word <word-or-phrase> ...]
@@ -59,6 +61,8 @@ cyeam trello webhook delete <webhook-id>
 给背单词作业传入已排好的词序时，每项重复一个 `--word`，例如 `--type word_memorization --word "bus stop" --word "train station" --word "airport"`。词表保留这个顺序，每个词组作为一项。`--word` 与 `--task` 二选一。由 homework 流程在创建作业前按词义、主题和拼写整理词表。
 
 用户给出需要平板高亮并朗读的作业要求时，使用 `--requirements "写清题号，做完检查一遍。"`。CLI 在卡片描述中写入独立的「作业要求：…」字段，适用于所有作业类型。
+
+指定作业学科/类别时，使用独立的 `--subject` 参数（与 `--type` 作业类型正交，适用于所有作业类型），CLI 在卡片描述中写入独立的「学科：…」字段。覆盖小学至高中（高考前）全学科及总结，支持英文或中文别名：`chinese`（语文）、`math`（数学）、`english`（英语）、`physics`（物理）、`chemistry`（化学）、`biology`（生物）、`history`（历史）、`geography`（地理）、`politics`（政治，也接受道德与法治/道法/思想政治）、`science`（科学）、`pe`（体育，也接受 sports/体育与健康）、`music`（音乐）、`art`（美术）、`it`（信息技术，也接受信息科技）、`general_tech`（通用技术）、`summary`（总结）、`other`（其他）。查询报告时，`cyeam trello homework` 会解析每张卡片的 `subject` 字段，并支持 `--subject <学科>` 按学科筛选。
 
 背单词 `--task` 仅按英文或中文逗号分项，空格属于词组，例如 `--task "ice cream, piece of cake"` 是两项。`--word` 与 `--task` 都按 Android 原生背单词的规则校验：支持英文字母、词内撇号（`'`、`’`）、连字符 `-` 和词组空格；英文括号续词如 `post(office)` 转成 `post office`，中文括号注释如 `camera（相机）` 去掉。数字、网址、其它标点和不完整括号会在创建前报错；阅读英语的 `--word` 也执行同一校验。两端空白及词组内连续空白会规范化，词序与大小写保留。
 

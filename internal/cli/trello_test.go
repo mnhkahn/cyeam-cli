@@ -625,3 +625,181 @@ func TestEnglishReadingOriginalText(t *testing.T) {
 		t.Fatal("expected size error")
 	}
 }
+
+func TestNormalizeHomeworkSubject(t *testing.T) {
+	cases := []struct {
+		input string
+		want  string
+	}{
+		{"", ""},
+		{"  ", ""},
+		{"chinese", "语文"},
+		{"语文", "语文"},
+		{"math", "数学"},
+		{"MATHEMATICS", "数学"},
+		{"数学", "数学"},
+		{"english", "英语"},
+		{"英语", "英语"},
+		{"physics", "物理"},
+		{"物理", "物理"},
+		{"chemistry", "化学"},
+		{"化学", "化学"},
+		{"biology", "生物"},
+		{"生物", "生物"},
+		{"history", "历史"},
+		{"历史", "历史"},
+		{"geography", "地理"},
+		{"地理", "地理"},
+		{"politics", "政治"},
+		{"政治", "政治"},
+		{"道法", "政治"},
+		{"道德与法治", "政治"},
+		{"思想政治", "政治"},
+		{"science", "科学"},
+		{"科学", "科学"},
+		{"pe", "体育"},
+		{"sports", "体育"},
+		{"体育", "体育"},
+		{"体育与健康", "体育"},
+		{"music", "音乐"},
+		{"音乐", "音乐"},
+		{"art", "美术"},
+		{"美术", "美术"},
+		{"it", "信息技术"},
+		{"info_tech", "信息技术"},
+		{"info-tech", "信息技术"},
+		{"information_technology", "信息技术"},
+		{"信息技术", "信息技术"},
+		{"信息科技", "信息技术"},
+		{"general_tech", "通用技术"},
+		{"general-tech", "通用技术"},
+		{"通用技术", "通用技术"},
+		{"summary", "总结"},
+		{"总结", "总结"},
+		{"other", "其他"},
+		{"其他", "其他"},
+		{"其它", "其他"},
+	}
+	for _, tc := range cases {
+		got, err := normalizeHomeworkSubject(tc.input)
+		if err != nil {
+			t.Errorf("normalizeHomeworkSubject(%q) returned error: %v", tc.input, err)
+			continue
+		}
+		if got != tc.want {
+			t.Errorf("normalizeHomeworkSubject(%q) = %q, want %q", tc.input, got, tc.want)
+		}
+	}
+	for _, invalid := range []string{"unknown", "astrology", "normal", "arithmetic"} {
+		if _, err := normalizeHomeworkSubject(invalid); err == nil {
+			t.Errorf("normalizeHomeworkSubject(%q) succeeded, want error", invalid)
+		}
+	}
+}
+
+func TestParseHomeworkSubject(t *testing.T) {
+	cases := []struct {
+		desc string
+		want string
+	}{
+		{"", ""},
+		{"类型: 普通作业", ""},
+		{"学科：语文\n\n类型: 普通作业", "语文"},
+		{"打分结果：优\n预计用时：10\n\n学科: math\n\n作业类型：口算\n作业内容：\n1+1=", "数学"},
+		{"学科：道德与法治\n类型: 学校作业", "政治"},
+		{"学科：围棋\n类型: 课程", "围棋"},
+	}
+	for _, tc := range cases {
+		if got := parseHomeworkSubject(tc.desc); got != tc.want {
+			t.Errorf("parseHomeworkSubject(%q) = %q, want %q", tc.desc, got, tc.want)
+		}
+	}
+}
+
+func TestHomeworkCardDescriptionWithSubject(t *testing.T) {
+	tests := []struct {
+		name         string
+		taskType     string
+		subject      string
+		task         string
+		desc         string
+		link         string
+		requirements string
+		words        []string
+		want         string
+	}{
+		{
+			name:     "normal with Chinese subject",
+			taskType: "normal",
+			subject:  "chinese",
+			task:     "背诵古诗",
+			want:     "学科：语文\n\n类型: 普通作业\n作业内容: 背诵古诗",
+		},
+		{
+			name:         "school with physics subject, desc, and requirements",
+			taskType:     "school",
+			subject:      "物理",
+			desc:         "预计 20 分钟",
+			task:         "完成力学练习册第 3 页",
+			requirements: "写出受力分析过程。",
+			want:         "预计 20 分钟\n\n学科：物理\n\n作业要求：写出受力分析过程。\n\n类型: 学校作业\n作业内容: 完成力学练习册第 3 页",
+		},
+		{
+			name:     "arithmetic with math subject keeps questions at end",
+			taskType: "arithmetic",
+			subject:  "math",
+			desc:     "预计用时: 5",
+			task:     "1 + 2 =\n3 + 4 =",
+			want:     "预计用时: 5\n\n学科：数学\n\n作业类型：口算\n作业内容：\n1 + 2 =\n3 + 4 =",
+		},
+		{
+			name:     "summary subject with default normal type",
+			taskType: "",
+			subject:  "summary",
+			task:     "整理本周错题",
+			want:     "学科：总结\n\n类型: 普通作业\n作业内容: 整理本周错题",
+		},
+		{
+			name:     "word memorization with english subject",
+			taskType: "word_memorization",
+			subject:  "english",
+			words:    []string{"bus stop", "airport"},
+			want:     "学科：英语\n\n作业类型：背单词\n背单词：bus stop, airport",
+		},
+		{
+			name:     "pe subject with course type",
+			taskType: "course",
+			subject:  "pe",
+			task:     "跳绳 500 个",
+			want:     "学科：体育\n\n类型: 课程\n作业内容: 跳绳 500 个",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := homeworkCardDescriptionWithSubject(tt.taskType, tt.subject, tt.task, tt.desc, tt.link, tt.requirements, tt.words)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tt.want {
+				t.Errorf("description = %q, want %q", got, tt.want)
+			}
+		})
+	}
+	if _, err := homeworkCardDescriptionWithSubject("normal", "invalid_subject", "task", "", "", "", nil); err == nil {
+		t.Fatal("expected error for invalid subject")
+	}
+}
+
+func TestFormatTrelloHomeworkReportIncludesSubject(t *testing.T) {
+	report := trelloHomeworkReport{
+		Date: "2026-12-16",
+		Dir:  "homework-2026-12-16",
+		Cards: []trelloHomeworkCard{
+			{Name: "练习（第1天）", Subject: "数学", ListName: "待完成"},
+		},
+	}
+	got := formatTrelloHomeworkReport(report)
+	if !strings.Contains(got, "  学科: 数学\n") {
+		t.Fatalf("report missing subject line:\n%s", got)
+	}
+}

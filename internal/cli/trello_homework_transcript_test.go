@@ -22,6 +22,7 @@ func TestIsEnglishHomeworkCard(t *testing.T) {
 		{"英语：阅读（2026-11-01）", "预计 20 分钟", true},
 		{"背单词（第3天）", "作业类型：背单词\n背单词：a,b", true},
 		{"阅读（第1天）", "作业类型：阅读英语\n阅读英语链接：/ai/translate?article=1", true},
+		{"日常练习（第1天）", "学科：英语\n\n类型: 普通作业", true},
 		{"口算（第37天）", "作业类型：口算", false},
 		{"语文：课外班练习册", "类型: 普通作业", false},
 	}
@@ -192,5 +193,54 @@ func TestHomeworkASRFlagIncludesTranscriptInDownloadedReport(t *testing.T) {
 				t.Fatal("image was transcribed")
 			}
 		})
+	}
+}
+
+func TestHomeworkReportFiltersAndPopulatesSubject(t *testing.T) {
+	t.Setenv("TRELLO_API_KEY", "test-key")
+	t.Setenv("TRELLO_TOKEN", "test-token")
+	oldTransport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = oldTransport })
+	http.DefaultTransport = homeworkASRTransport(func(r *http.Request) (*http.Response, error) {
+		recorder := httptest.NewRecorder()
+		recorder.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/1/boards/board/lists":
+			recorder.WriteString(`[{"id":"done","name":"已完成"}]`)
+		case "/1/boards/board/cards":
+			json.NewEncoder(recorder).Encode([]map[string]any{
+				{"id": "c1", "name": "练习1", "desc": "学科：数学\n\n类型: 普通作业", "idList": "done", "due": "2026-11-02T12:00:00Z"},
+				{"id": "c2", "name": "练习2", "desc": "学科：语文\n\n类型: 普通作业", "idList": "done", "due": "2026-11-02T12:00:00Z"},
+			})
+		case "/1/cards/c1/attachments", "/1/cards/c2/attachments":
+			recorder.WriteString(`[]`)
+		default:
+			t.Errorf("unexpected request: %s", r.URL.Path)
+			recorder.WriteHeader(http.StatusNotFound)
+		}
+		return recorder.Result(), nil
+	})
+	var out bytes.Buffer
+	cmd := newTrelloHomeworkCommand()
+	cmd.SetOut(&out)
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"--board", "board", "--date", "2026-11-02", "--dir", t.TempDir(), "--subject", "math"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	var report trelloHomeworkReport
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Cards) != 1 || report.Cards[0].ID != "c1" || report.Cards[0].Subject != "数学" {
+		t.Fatalf("unexpected cards: %+v", report.Cards)
+	}
+
+	errCmd := newTrelloHomeworkCommand()
+	errCmd.SetOut(&bytes.Buffer{})
+	errCmd.SetErr(&bytes.Buffer{})
+	errCmd.SetArgs([]string{"--board", "board", "--subject", "invalid"})
+	if err := errCmd.Execute(); err == nil {
+		t.Fatal("expected error for invalid --subject")
 	}
 }

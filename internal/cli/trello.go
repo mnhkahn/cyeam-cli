@@ -437,9 +437,10 @@ var homeworkTranscriber asr.Transcriber = asr.NewClient()
 
 const maxTranscriptAudioBytes = 15 << 20
 
-// isEnglishHomeworkCard 按卡片标题或机器可读类型判断是否英语作业。
+// isEnglishHomeworkCard 按卡片标题、学科或机器可读类型判断是否英语作业。
 func isEnglishHomeworkCard(name, desc string) bool {
 	return strings.Contains(name, "英语") ||
+		parseHomeworkSubject(desc) == "英语" ||
 		strings.Contains(desc, "作业类型：阅读英语") ||
 		strings.Contains(desc, "作业类型：背单词")
 }
@@ -479,6 +480,7 @@ type trelloHomeworkCard struct {
 	ActionsError string                     `json:"actions_error,omitempty"`
 	ID           string                     `json:"id"`
 	Name         string                     `json:"name"`
+	Subject      string                     `json:"subject,omitempty"`
 	ListID       string                     `json:"list_id"`
 	ListName     string                     `json:"list_name"`
 	Status       string                     `json:"status"`
@@ -515,11 +517,15 @@ func trelloHomeworkStatus(listName string) string {
 }
 
 func newTrelloHomeworkCommand() *cobra.Command {
-	var boardID, day, from, to, dir string
+	var boardID, day, from, to, dir, subject string
 	var includeActions, audioOnly, transcript, withASR bool
 	var maxBytes int64
 	var maxWidth int
 	cmd := &cobra.Command{Use: "homework", Short: "Batch homework report by due date with attachments downloaded", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		filterSubject, err := normalizeHomeworkSubject(subject)
+		if err != nil {
+			return err
+		}
 		start, end, err := homeworkDateRange(day, from, to, time.Now())
 		if err != nil {
 			return err
@@ -590,6 +596,10 @@ func newTrelloHomeworkCommand() *cobra.Command {
 
 		report := trelloHomeworkReport{From: start.Format(time.DateOnly), To: lastDate, Date: date, BoardID: selectedBoardID, Dir: dir, Cards: make([]trelloHomeworkCard, 0, len(cards))}
 		for _, card := range cards {
+			cardSubject := parseHomeworkSubject(card.Description)
+			if filterSubject != "" && cardSubject != filterSubject {
+				continue
+			}
 			transcribe := transcript && isEnglishHomeworkCard(card.Name, card.Description)
 			// An explicit --asr overrides the legacy English-only default,
 			// including --asr=false to skip ASR for every homework type.
@@ -600,6 +610,7 @@ func newTrelloHomeworkCommand() *cobra.Command {
 				Description: card.Description,
 				ID:          card.ID,
 				Name:        card.Name,
+				Subject:     cardSubject,
 				ListID:      card.IDList,
 				ListName:    listNames[card.IDList],
 				Due:         card.Due,
@@ -701,6 +712,7 @@ func newTrelloHomeworkCommand() *cobra.Command {
 	cmd.Flags().BoolVar(&transcript, "transcript", true, "automatically transcribe audio on English cards (legacy default; overridden by --asr)")
 	cmd.Flags().BoolVar(&withASR, "asr", false, "transcribe audio attachments for all homework types; --asr=false disables all transcription")
 	cmd.Flags().StringVar(&dir, "dir", "", "directory to save attachments; defaults to homework-<date>")
+	cmd.Flags().StringVar(&subject, "subject", "", "filter cards by homework subject (e.g. chinese, math, english, physics, summary, or Chinese name)")
 	cmd.Flags().IntVar(&maxWidth, "max-width", 1200, "download the largest image preview up to this width; 0 downloads the original")
 	cmd.Flags().Int64Var(&maxBytes, "max-bytes", 25<<20, "maximum attachment size to download")
 	return cmd
@@ -733,6 +745,9 @@ func formatTrelloHomeworkReport(report trelloHomeworkReport) string {
 	fmt.Fprintf(&b, "日期: %s\n目录: %s\n卡片数: %d\n", report.Date, report.Dir, len(report.Cards))
 	for _, card := range report.Cards {
 		fmt.Fprintf(&b, "\n[%s] %s\n", card.ListName, card.Name)
+		if card.Subject != "" {
+			fmt.Fprintf(&b, "  学科: %s\n", card.Subject)
+		}
 		if card.Description != "" {
 			fmt.Fprintf(&b, "  作业内容: %s\n", card.Description)
 		}
@@ -822,7 +837,7 @@ func newTrelloDeleteCardCommand() *cobra.Command {
 }
 
 func newTrelloCreateCardCommand() *cobra.Command {
-	var listID, name, desc, due, labels, taskType, task, link, requirements, readingText, readingFile string
+	var listID, name, desc, due, labels, taskType, subject, task, link, requirements, readingText, readingFile string
 	var words []string
 	cmd := &cobra.Command{Use: "create", Short: "Create a task card", RunE: func(cmd *cobra.Command, _ []string) error {
 		if listID == "" || name == "" {
@@ -841,7 +856,7 @@ func newTrelloCreateCardCommand() *cobra.Command {
 				return fmt.Errorf("reading file is empty")
 			}
 		}
-		cardDesc, err := homeworkCardDescription(taskType, task, desc, link, requirements, words, readingText)
+		cardDesc, err := homeworkCardDescriptionWithSubject(taskType, subject, task, desc, link, requirements, words, readingText)
 		if err != nil {
 			return err
 		}
@@ -872,6 +887,7 @@ func newTrelloCreateCardCommand() *cobra.Command {
 	cmd.Flags().StringVar(&due, "due", "", "RFC3339 deadline")
 	cmd.Flags().StringVar(&labels, "labels", "", "comma-separated label IDs")
 	cmd.Flags().StringVar(&taskType, "type", "normal", "homework type: normal, school, course, word_memorization, english_reading, arithmetic, or preview")
+	cmd.Flags().StringVar(&subject, "subject", "", "homework subject: chinese, math, english, physics, chemistry, biology, history, geography, politics, science, pe, music, art, it, general_tech, summary, or other")
 	cmd.Flags().StringVar(&readingText, "reading-text", "", "English original text for local sentence reading")
 	cmd.Flags().StringVar(&readingFile, "reading-file", "", "UTF-8 file containing the English original text")
 	cmd.Flags().StringVar(&task, "task", "", "type-specific content, such as words, an English-reading link, arithmetic questions, or optional preview requirements")
@@ -880,10 +896,94 @@ func newTrelloCreateCardCommand() *cobra.Command {
 	return cmd
 }
 
+const homeworkSubjectFieldName = "学科"
+
+// normalizeHomeworkSubject normalizes a K-12 (elementary through high school)
+// homework subject (plus summary and other) into its canonical Chinese name.
+// An empty value returns "" without error.
+func normalizeHomeworkSubject(value string) (string, error) {
+	key := strings.ToLower(strings.TrimSpace(value))
+	if key == "" {
+		return "", nil
+	}
+	switch key {
+	case "chinese", "语文":
+		return "语文", nil
+	case "math", "mathematics", "数学":
+		return "数学", nil
+	case "english", "英语":
+		return "英语", nil
+	case "physics", "物理":
+		return "物理", nil
+	case "chemistry", "化学":
+		return "化学", nil
+	case "biology", "生物":
+		return "生物", nil
+	case "history", "历史":
+		return "历史", nil
+	case "geography", "地理":
+		return "地理", nil
+	case "politics", "政治", "道法", "道德与法治", "思想政治":
+		return "政治", nil
+	case "science", "科学":
+		return "科学", nil
+	case "pe", "sports", "体育", "体育与健康":
+		return "体育", nil
+	case "music", "音乐":
+		return "音乐", nil
+	case "art", "美术":
+		return "美术", nil
+	case "it", "info_tech", "info-tech", "information_technology", "information-technology", "信息技术", "信息科技":
+		return "信息技术", nil
+	case "general_tech", "general-tech", "通用技术":
+		return "通用技术", nil
+	case "summary", "总结":
+		return "总结", nil
+	case "other", "其他", "其它":
+		return "其他", nil
+	default:
+		return "", fmt.Errorf("unsupported homework subject %q; use chinese, math, english, physics, chemistry, biology, history, geography, politics, science, pe, music, art, it, general_tech, summary, or other", value)
+	}
+}
+
+func parseHomeworkSubject(desc string) string {
+	for _, line := range strings.FieldsFunc(desc, func(r rune) bool { return r == '\r' || r == '\n' }) {
+		trimmed := strings.TrimSpace(line)
+		var rest string
+		switch {
+		case strings.HasPrefix(trimmed, homeworkSubjectFieldName+"："):
+			rest = strings.TrimPrefix(trimmed, homeworkSubjectFieldName+"：")
+		case strings.HasPrefix(trimmed, homeworkSubjectFieldName+":"):
+			rest = strings.TrimPrefix(trimmed, homeworkSubjectFieldName+":")
+		default:
+			continue
+		}
+		rest = strings.TrimSpace(rest)
+		if normalized, err := normalizeHomeworkSubject(rest); err == nil && normalized != "" {
+			return normalized
+		}
+		if rest != "" {
+			return rest
+		}
+	}
+	return ""
+}
+
 // homeworkCardDescription translates structured homework types into
 // plain Trello card text. Every card always gets a type line, defaulting to
 // 普通作业 when --type is omitted or empty.
 func homeworkCardDescription(taskType, task, desc, link, requirements string, orderedWords []string, readingTexts ...string) (string, error) {
+	return homeworkCardDescriptionWithSubject(taskType, "", task, desc, link, requirements, orderedWords, readingTexts...)
+}
+
+func homeworkCardDescriptionWithSubject(taskType, subject, task, desc, link, requirements string, orderedWords []string, readingTexts ...string) (string, error) {
+	subjectName, err := normalizeHomeworkSubject(subject)
+	if err != nil {
+		return "", err
+	}
+	if subjectName != "" {
+		desc = appendHomeworkDescription(desc, homeworkSubjectFieldName+"："+subjectName)
+	}
 	readingText := ""
 	if len(readingTexts) > 0 {
 		readingText = strings.TrimSpace(strings.ReplaceAll(readingTexts[0], "\r\n", "\n"))

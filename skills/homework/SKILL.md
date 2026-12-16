@@ -19,6 +19,16 @@ description: 家庭作业排期、提交批改和复习提醒。用 CLI 批量�
 
 用户要求布置作业时，使用下方排期流程。
 
+## 学科分类（`--subject`）
+
+- 学科字段独立于下方的「作业类型（`--type`）」，两者互不重叠、可任意组合。创建卡片时通过 `--subject` 指定，CLI 会在描述中写入独立的 `学科：<名称>` 字段；查询报告时 `cyeam trello homework` 会返回 `subject` 字段，也支持 `--subject` 按学科筛选。
+- 覆盖小学、初中到高中（高考前）全学段及总结：
+  - **语数英（全学段/高考必考）**：`chinese`（语文）、`math`（数学）、`english`（英语）
+  - **政史地/物化生（初中/高中/高考选考）**：`physics`（物理）、`chemistry`（化学）、`biology`（生物）、`history`（历史）、`geography`（地理）、`politics`（政治，兼容道德与法治/道法/思想政治）
+  - **小学科学/技术/艺体**：`science`（科学）、`pe`（体育，兼容体育与健康）、`music`（音乐）、`art`（美术）、`it`（信息技术，兼容信息科技）、`general_tech`（通用技术）
+  - **非学科类**：`summary`（总结）、`other`（其他）
+- `--subject` 同时接受英文标识与对应中文名称。
+
 ## 作业类型
 
 - 每项作业可带 `type`。省略时为**普通作业**；普通作业、学校作业和课程支持可选的作业链接。
@@ -92,24 +102,24 @@ description: 家庭作业排期、提交批改和复习提醒。用 CLI 批量�
    ```bash
    # 普通作业（省略 --type 时默认 normal）：未提供内容/链接时可省略 --task/--link，CLI 仍会写入 类型: 普通作业
    cyeam trello card create --list <list-id> --name "<作业名>（第N天）" --due <RFC3339> \
-     --type normal --task "完成第一课练习" --link "https://实际的作业网址" --desc "<通用说明>"
+     --subject chinese --type normal --task "完成第一课练习" --link "https://实际的作业网址" --desc "<通用说明>"
 
    # 学校作业 / 课程：分别使用 --type school / --type course，内容与链接参数同普通作业
    cyeam trello card create --list <list-id> --name "<作业名>（第N天）" --due <RFC3339> \
-     --type school --task "完成学校练习册" --desc "<通用说明>"
+     --subject math --type school --task "完成学校练习册" --desc "<通用说明>"
 
    # 背单词：用 --word 依次传入单词或词组
    cyeam trello card create --list <list-id> --name "<作业名>（第N天）" --due <RFC3339> \
-     --type word_memorization --word "bus stop" --word "train station" --word "airport" --desc "<通用说明>"
+     --subject english --type word_memorization --word "bus stop" --word "train station" --word "airport" --desc "<通用说明>"
 
    # 口算：--task 使用真实换行，每行一道题
    cyeam trello card create --list <list-id> --name "口算20题（第N天）" --due <RFC3339> \
-     --type arithmetic --task '26 + 17 = ___
+     --subject math --type arithmetic --task '26 + 17 = ___
 54 − 28 = ___' --desc '预计用时: 5'
 
    # 阅读英语：--task 为用户提供的原始链接
    cyeam trello card create --list <list-id> --name "<作业名>（第N天）" --due <RFC3339> \
-     --type english_reading --task "/ai/translate?textbook=0&article=4" --desc "<通用说明>"
+     --subject english --type english_reading --task "/ai/translate?textbook=0&article=4" --desc "<通用说明>"
    ```
 
 6. 汇报结果：创建成功 / 跳过（已存在）/ 失败各多少张，失败的附原因。
