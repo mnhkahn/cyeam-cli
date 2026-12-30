@@ -15,9 +15,12 @@ import (
 	"github.com/posthog/posthog-go"
 )
 
-// This is a public ingestion token, not a personal or project secret API key.
-const projectToken = "phc_kBqNf6Fx4wEaDzDthoJBqvbVVRCVZZ5Pk8CbeZK49RBp"
-const apiHost = "https://us.i.posthog.com"
+// ProjectToken is a public ingestion token, not a personal or project secret API key.
+const ProjectToken = "phc_kBqNf6Fx4wEaDzDthoJBqvbVVRCVZZ5Pk8CbeZK49RBp"
+const APIHost = "https://us.i.posthog.com"
+
+const projectToken = ProjectToken
+const apiHost = APIHost
 
 const uploadTimeout = 2500 * time.Millisecond
 const shutdownTimeout = 3 * time.Second
@@ -120,6 +123,20 @@ func validID(data []byte) bool {
 	}
 	_, err := hex.DecodeString(string(data))
 	return err == nil
+}
+
+// ExistingInstallationID returns the stored analytics installation ID if one
+// already exists on disk, without creating any files or directories.
+func ExistingInstallationID() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	data, err := os.ReadFile(filepath.Join(home, ".cyeam", "analytics-id"))
+	if err != nil || !validID(data) {
+		return ""
+	}
+	return string(data)
 }
 
 func installationID(dir string) string {

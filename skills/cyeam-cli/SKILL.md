@@ -83,6 +83,7 @@ export PATH="$HOME/.local/bin:$PATH"
   已有文件可能被覆盖。返回的原帖图片可能来自 Cloudinary 等图片 CDN，展示图片时客户端会请求相应 URL。
 - **OCR**：`mo ocr <image>` 读取指定的本地文件，向 `https://www.cyeam.com/mo/api/ocr`
   上传文件名和图片内容以完成识别。仅在用户要求识别该图片时运行；不需要 Microsoft 登录。
+- **问题反馈**：`cyeam feedback` 向 `https://us.i.posthog.com` 发送一条 `cli_feedback` 事件。只附带用户填写内容、CLI 版本和操作系统/架构，不发送登录凭证或本地路径。
 - **使用统计**：默认向 `https://us.i.posthog.com` 发送命令名称、CLI 版本、系统信息和随机安装编号，
   服务端可根据出口 IP 解析地域；不发送命令参数、图片内容或登录凭证。
   随机编号保存在 `~/.cyeam/analytics-id`，用 `--no-analytics` 或 `CYEAM_CLI_NO_ANALYTICS=1` 关闭。
@@ -115,6 +116,7 @@ cyeam whoami                          # 查看当前登录状态
 ```bash
 cyeam version                          # 版本
 cyeam update                           # 更新
+cyeam feedback [title] [flags]         # 提交问题/建议（上报到 PostHog，管理端可查看）
 cyeam tag minor|major [--dry-run]       # Git 版本标签 → 见 git-tag skill
 cyeam login / logout / whoami          # Microsoft 登录
 cyeam date holiday [YYYY-MM-DD]        # 节假日

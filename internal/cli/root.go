@@ -18,6 +18,7 @@ import (
 	"github.com/mnhkahn/cyeam-cli/internal/arithmetic"
 	"github.com/mnhkahn/cyeam-cli/internal/asr"
 	"github.com/mnhkahn/cyeam-cli/internal/auth"
+	"github.com/mnhkahn/cyeam-cli/internal/feedback"
 	"github.com/mnhkahn/cyeam-cli/internal/gateway"
 	"github.com/mnhkahn/cyeam-cli/internal/homework"
 	"github.com/mnhkahn/cyeam-cli/internal/onedrive"
@@ -53,6 +54,7 @@ type Dependencies struct {
 	Gateway        func() (*gateway.Client, error)
 	Service        Service
 	Homework       HomeworkService
+	Feedback       feedback.Submitter
 	Stdout         io.Writer
 	Now            func() time.Time
 	VersionInfo    func() version.Info
@@ -217,6 +219,9 @@ func NewRootCommand(deps Dependencies) *cobra.Command {
 	if deps.Homework == nil {
 		deps.Homework = homework.NewClient("", nil)
 	}
+	if deps.Feedback == nil {
+		deps.Feedback = feedback.NewService()
+	}
 
 	originalStdout := deps.Stdout
 	var buf bytes.Buffer
@@ -283,6 +288,7 @@ func NewRootCommand(deps Dependencies) *cobra.Command {
 	root.AddCommand(newVersionCommand(deps))
 	root.AddCommand(newTagCommand())
 	root.AddCommand(newUpdateCommand(deps))
+	root.AddCommand(newFeedbackCommand(deps))
 	root.AddCommand(newDateCommand(deps))
 	root.AddCommand(newMoCommand(deps))
 	root.AddCommand(newRoadbookCommand(deps))
