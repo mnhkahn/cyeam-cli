@@ -73,6 +73,8 @@ export PATH="$HOME/.local/bin:$PATH"
 - **OCR**：`mo ocr <image>` 读取指定的本地文件，向 `https://www.cyeam.com/mo/api/ocr`
   上传文件名和图片内容以完成识别。仅在用户要求识别该图片时运行；不需要 Microsoft 登录。
 - **问题反馈**：`cyeam feedback` 向 `https://us.i.posthog.com` 发送一条 `cli_feedback` 事件。只附带用户填写内容、CLI 版本和操作系统/架构，不发送登录凭证或本地路径。
+- **Cloudinary 上传**：`cyeam upload` 把用户指定的本地文件上传到 `https://api.cloudinary.com/v1_1/<cloud>/auto/upload`（同名覆盖）。
+  凭证来自环境变量 `CLOUDINARY_URL` 或 `cyeam upload login` 保存的钥匙串（不可用时回退到 `~/.cyeam/cloudinary.json`，权限 `0600`）。
 - **使用统计**：默认向 `https://us.i.posthog.com` 发送命令名称、CLI 版本、系统信息和随机安装编号，
   服务端可根据出口 IP 解析地域；不发送命令参数、图片内容或登录凭证。
   随机编号保存在 `~/.cyeam/analytics-id`，用 `--no-analytics` 或 `CYEAM_CLI_NO_ANALYTICS=1` 关闭。
@@ -346,6 +348,20 @@ cyeam phonetic hello
 
 # 人类可读输出
 cyeam --pretty phonetic hello
+```
+
+### Cloudinary 上传
+
+```bash
+# 保存凭证（也可直接 export CLOUDINARY_URL=cloudinary://<api_key>:<api_secret>@cyeam）
+printf '%s\n' "$CLOUDINARY_URL" | cyeam upload login
+
+# 上传文件或目录（目录只取顶层文件平铺上传），图片默认转 webp，同名覆盖
+cyeam upload -f blog-images a.png ./images
+
+# 保留原格式 / 直接输出 URL 列表
+cyeam upload -r a.png
+cyeam upload --pretty -f blog-images a.png
 ```
 
 ### 交互接线图

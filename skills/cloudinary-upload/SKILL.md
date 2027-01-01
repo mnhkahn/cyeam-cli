@@ -1,65 +1,73 @@
 ---
 name: cloudinary-upload
-description: Upload local files or images to the project's Cloudinary CDN (cloud "cyeam") via the official `cld` CLI, replicating the /admin/upload behavior. Converts images to webp on storage and uploads into a target folder. Use when the user wants to upload images/files to Cloudinary, batch-upload a directory, or asks "上传图片到cloudinary", "传图", "upload to cloudinary".
+description: Upload local files or images to the project's Cloudinary CDN (cloud "cyeam") via `cyeam upload`. Converts images to webp on storage and uploads into a target folder. Use when the user wants to upload images/files to Cloudinary, batch-upload a directory, or asks "上传图片到cloudinary", "传图", "upload to cloudinary".
 ---
 
-# Cloudinary Upload (official CLI)
+# Cloudinary Upload (`cyeam upload`)
 
-Replicates the `/admin/upload` flow (see `controllers/admin_controller.go` + `util/file_util.go`)
-using the official Cloudinary CLI (`cld`). Images are converted to **webp** on storage and
-uploaded into a target folder (flat, structure not preserved).
+Uses the built-in `cyeam upload` command (pure Go, no `cld` CLI, Python, or shell scripts required).
+Images are converted to **webp** on storage and uploaded into a flat target folder.
 
-## Prerequisites
-
-1. **Official CLI (`cld`) is installed automatically on first use** if missing (via `pip3 install --user cloudinary-cli`).
-2. **Credentials via `CLOUDINARY_URL`** (do NOT hardcode secrets):
-   ```bash
-   export CLOUDINARY_URL=cloudinary://<api_key>:<api_secret>@<cloud_name>
-   ```
-   For this project the cloud name is `cyeam`. Get the key/secret from the constants in
-   `controllers/admin_controller.go` or ask the user, then export the URL above before running.
-   Verify with: `cld config` (should show the cyeam cloud).
-
-## Upload single / multiple files
+## Commands
 
 ```bash
-bash .agents/skills/cloudinary-upload/scripts/upload.sh -f uploads file1.png file2.jpg
+# Upload one or more files (default folder: uploads, images converted to webp)
+cyeam upload file1.png file2.jpg
+
+# Specify target folder
+cyeam upload -f blog-images file1.png
+
+# Upload a directory: top-level regular files, flat (no recursion, hidden files skipped)
+cyeam upload -f blog-images ./my-images
+
+# Keep original format (skip webp conversion)
+cyeam upload -r file.png
+
+# Custom public_id (single file only; default is filename without extension)
+cyeam upload --public-id hero-banner banner.png
+
+# Print bare URLs (one per line) instead of the default JSON envelope
+cyeam upload --pretty -f blog-images a.png
 ```
 
-- `-f FOLDER` — target Cloudinary asset folder (default: `uploads`)
-- `-r` — keep original format (skip webp conversion)
+Default JSON output embeds `data` as an array of `{file, public_id, secure_url, format, bytes, width, height, folder}`.
+Use `secure_url` for Markdown/HTML embedding.
 
-Each file is uploaded with `public_id` = filename without extension, `overwrite=True`
-(same as the existing backend). Images get `format=webp`; non-images are left as-is.
+## Credentials
 
-## Upload a directory (flat)
+Resolution order:
+1. `CLOUDINARY_URL` environment variable (`cloudinary://<api_key>:<api_secret>@cyeam`).
+2. Credentials saved by `cyeam upload login` (system keychain, falling back to `~/.cyeam/cloudinary.json` with `0600` permissions).
+
+Save credentials once (never hardcode or commit them):
 
 ```bash
-bash .agents/skills/cloudinary-upload/scripts/upload-dir.sh -f blog-images ./my-images
+# Pipe from stdin so the secret does not enter shell history
+printf '%s\n' "$CLOUDINARY_URL" | cyeam upload login
+
+# Or pass explicitly
+cyeam upload login --url 'cloudinary://<api_key>:<api_secret>@cyeam'
+
+# Delete saved credentials
+cyeam upload logout
 ```
 
-Uploads every top-level file in the directory into the one target folder. Folder structure is
-NOT preserved (per project preference for a flat target). Add `-r` to skip webp conversion.
+If credentials are missing, run `cyeam upload login` and ask the user for the API key/secret
+(Cloudinary console → Settings → Access Keys, or Vercel `cyeam_admin` env vars
+`CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET`; cloud name is `cyeam`).
 
-## What the scripts do
+## Behavior
 
-| Behavior | How |
-|----------|-----|
-| webp conversion | `format=webp` upload param on images |
-| target folder | `folder=<FOLDER>` |
-| overwrite | `overwrite=True` (matches existing `/admin/upload`) |
-| public_id | filename without extension |
-| non-image files | uploaded unchanged |
-
-The underlying command is:
-```bash
-cld uploader upload <path> public_id=<name> asset_folder=<folder> overwrite=True format=webp
-```
+| Behavior | Default |
+|----------|---------|
+| webp conversion | `format=webp` for image extensions (`jpg/jpeg/png/gif/bmp/tiff/tif/webp/heic/heif/avif`), skipped with `-r` |
+| target folder | `-f` flag (default `uploads`); `public_id` becomes `<folder>/<name>` |
+| overwrite | Same `public_id` overwrites the existing asset |
+| public_id | Filename without extension, or `--public-id` for a single file |
+| non-image files | Uploaded unchanged via `/auto/upload` |
 
 ## Common mistakes
 
-- **Missing `CLOUDINARY_URL`** → scripts exit with an error. Export it first.
-- **Preserving directory structure** → use `cld upload_dir <dir> -f <folder>` directly instead;
-  these scripts intentionally flatten.
-- **Converting non-images** → webp conversion only applies to image extensions; other files
-  upload untouched.
+- **Searching for `scripts/upload.sh` or `cld`** → obsolete; use `cyeam upload` directly.
+- **Expecting subdirectories to upload recursively** → directory arguments are flat by design; pass subdirectories explicitly if needed.
+- **Passing `--public-id` with multiple inputs** → only supported for a single file.
